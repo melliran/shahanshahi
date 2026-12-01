@@ -86,3 +86,28 @@ fn proleptic_add_matches_independent_day_count_across_centuries() {
         assert_eq!(shifted.checked_sub_days_proleptic(n), Some(anchor));
     }
 }
+
+#[test]
+fn days_since_matches_independent_day_count_across_legal_era() {
+    let dates = all_legal_era_dates();
+    for &a in dates.iter().step_by(11) {
+        for &b in dates.iter().step_by(17) {
+            assert_eq!(a.days_since(b), day_number(a) - day_number(b), "{a} - {b}");
+            assert_eq!(a.days_since(b), -b.days_since(a));
+        }
+    }
+}
+
+#[cfg(feature = "proleptic")]
+#[test]
+fn days_since_proleptic_matches_independent_day_count_across_centuries() {
+    let anchor = era_start();
+    for n in (-73_000..=73_000).step_by(997) {
+        let shifted = anchor.checked_add_days_proleptic(n).unwrap();
+        assert_eq!(shifted.days_since(anchor), i64::from(n), "anchor + {n}");
+        assert_eq!(
+            shifted.days_since(anchor),
+            day_number(shifted) - day_number(anchor)
+        );
+    }
+}
