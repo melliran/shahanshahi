@@ -240,3 +240,48 @@ fn golden_full_corpus_add_days_proleptic_from_anchor() {
         );
     }
 }
+
+#[test]
+fn golden_legal_era_days_since_anchor() {
+    let path = reference_dates_path();
+    let raw = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    let data: ReferenceFile = serde_json::from_str(&raw).expect("valid JSON");
+    let anchor = ShahanshahiDate::try_new(2535, 1, 1).unwrap();
+
+    for (i, row) in data.rows.iter().enumerate() {
+        let Ok(date) = shahanshahi_try_new(row) else {
+            continue;
+        };
+        assert_eq!(
+            date.days_since(anchor),
+            i64::from(days_after_anchor(row)),
+            "row {i} (source: {})",
+            row.source
+        );
+    }
+}
+
+/// Full golden corpus, including rows outside the legal era (SPEC.md § Proleptic use).
+#[cfg(feature = "proleptic")]
+#[test]
+fn golden_full_corpus_days_since_anchor() {
+    let path = reference_dates_path();
+    let raw = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    let data: ReferenceFile = serde_json::from_str(&raw).expect("valid JSON");
+    let anchor = ShahanshahiDate::try_new(2535, 1, 1).unwrap();
+
+    for (i, row) in data.rows.iter().enumerate() {
+        let date = ShahanshahiDate::try_new_proleptic(
+            row.shahanshahi.year,
+            row.shahanshahi.month,
+            row.shahanshahi.day,
+        )
+        .unwrap_or_else(|e| panic!("row {i}: invalid golden Shahanshahi: {e}"));
+        assert_eq!(
+            date.days_since(anchor),
+            i64::from(days_after_anchor(row)),
+            "row {i} (source: {})",
+            row.source
+        );
+    }
+}

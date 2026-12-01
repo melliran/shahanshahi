@@ -311,9 +311,39 @@ impl ShahanshahiDate {
         self.shift_proleptic(-i64::from(days))
     }
 
+    /// Returns the number of civil days from `other` to `self`: positive if `self` is later,
+    /// negative if earlier, `0` if equal.
+    ///
+    /// Computed on the same anchor day count as conversion, with no Gregorian round-trip. It never
+    /// fails: both dates are already valid, and the result is `i64` so even far-apart proleptic
+    /// dates fit. `self.days_since(other)` is the shift that takes `other` to `self` with
+    /// [`checked_add_days`](Self::checked_add_days).
+    ///
+    /// Like [`to_gregorian`](Self::to_gregorian), run time is linear in the number of years
+    /// between 2535 and each date.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// # use shahanshahi::ShahanshahiDate;
+    /// let nowruz_2535 = ShahanshahiDate::try_new(2535, 1, 1).unwrap();
+    /// let nowruz_2536 = ShahanshahiDate::try_new(2536, 1, 1).unwrap();
+    /// assert_eq!(nowruz_2536.days_since(nowruz_2535), 365);
+    /// assert_eq!(nowruz_2535.days_since(nowruz_2536), -365);
+    /// assert_eq!(nowruz_2535.checked_add_days(365), Some(nowruz_2536));
+    /// ```
+    pub fn days_since(self, other: Self) -> i64 {
+        self.anchor_offset() - other.anchor_offset()
+    }
+
+    /// Day offset of this date from the conversion anchor (1 Farvardin 2535).
+    fn anchor_offset(self) -> i64 {
+        convert::offset_from_anchor(self.year, self.month, self.day)
+    }
+
     /// Day offset of the shifted date from the conversion anchor (1 Farvardin 2535).
     fn shifted_offset(self, days: i64) -> i64 {
-        convert::offset_from_anchor(self.year, self.month, self.day) + days
+        self.anchor_offset() + days
     }
 
     fn shift_within_legal_era(self, days: i64) -> Option<Self> {
@@ -483,6 +513,32 @@ mod tests {
 
     fn sh(year: i32, month: u8, day: u8) -> ShahanshahiDate {
         ShahanshahiDate::try_new(year, month, day).unwrap()
+    }
+
+    #[test]
+    fn days_since_basic_and_antisymmetric() {
+        let a = sh(2535, 1, 1);
+        let b = sh(2537, 6, 10);
+        assert_eq!(a.days_since(a), 0);
+        assert_eq!(b.days_since(a), 894);
+        assert_eq!(a.days_since(b), -894);
+        assert_eq!(sh(2535, 7, 1).days_since(sh(2535, 6, 31)), 1);
+    }
+
+    #[test]
+    fn days_since_inverts_checked_add_days() {
+        let from = sh(2535, 3, 17);
+        for days in [-75, -1, 0, 1, 31, 300, 700] {
+            let to = from.checked_add_days(days).unwrap();
+            assert_eq!(to.days_since(from), i64::from(days));
+        }
+    }
+
+    #[cfg(feature = "proleptic")]
+    #[test]
+    fn days_since_proleptic_crosses_leap_year() {
+        let leap_start = ShahanshahiDate::try_new_proleptic(2534, 1, 1).unwrap();
+        assert_eq!(sh(2535, 1, 1).days_since(leap_start), 366);
     }
 
     #[test]
