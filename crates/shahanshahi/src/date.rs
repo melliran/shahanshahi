@@ -241,9 +241,9 @@ impl ShahanshahiDate {
     /// `days` may be negative (moves backwards). Arithmetic runs on the same anchor day count as
     /// conversion, so there is no round-trip through Gregorian.
     ///
-    /// The era check applies to the **result**. A date built with `try_new_proleptic` that is
-    /// already outside the era gets `None`, even for `days == 0`; use
-    /// `checked_add_days_proleptic` (Cargo feature **`proleptic`**) for such dates.
+    /// The era check applies only to the **result**. A start date built with `try_new_proleptic`
+    /// outside the era gives `None` unless the shift lands inside the era (so `days == 0` gives
+    /// `None`); use `checked_add_days_proleptic` (Cargo feature **`proleptic`**) to stay outside it.
     ///
     /// # Example
     ///
@@ -521,7 +521,7 @@ mod tests {
         assert_eq!(sh(2537, 6, 10).checked_add_days(1), None);
         assert_eq!(sh(2535, 1, 1).checked_sub_days(1), None);
         assert_eq!(sh(2535, 1, 1).checked_add_days(-1), None);
-        // Era is ~890 days: span it end to end, then overshoot by one.
+        // The era spans 895 days (index 0..=894): cross it end to end, then overshoot by one.
         let span = 365 + 365 + 31 * 5 + 9;
         assert_eq!(sh(2535, 1, 1).checked_add_days(span), Some(sh(2537, 6, 10)));
         assert_eq!(sh(2535, 1, 1).checked_add_days(span + 1), None);
@@ -536,9 +536,16 @@ mod tests {
 
     #[cfg(feature = "proleptic")]
     #[test]
-    fn add_days_era_checked_rejects_proleptic_start_even_for_zero() {
+    fn add_days_era_checked_judges_result_not_proleptic_start() {
         let before_era = ShahanshahiDate::try_new_proleptic(2534, 6, 1).unwrap();
         assert_eq!(before_era.checked_add_days(0), None);
+        // 2534 is leap: Esfand 30 + 1 lands on the first day of the era.
+        let last_day_before_era = ShahanshahiDate::try_new_proleptic(2534, 12, 30).unwrap();
+        assert_eq!(
+            last_day_before_era.checked_add_days(1),
+            Some(sh(2535, 1, 1))
+        );
+        assert_eq!(last_day_before_era.checked_add_days(0), None);
     }
 
     #[cfg(feature = "proleptic")]
